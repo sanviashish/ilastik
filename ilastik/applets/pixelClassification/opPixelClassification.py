@@ -799,23 +799,28 @@ class OpWrapperFeatureSelection(Operator):
         self.SelectedFeatureIDs.meta.shape = (1,)
         self.SelectedFeatureIDs.meta.dtype = list
 
+    def prepare_selection(self):
+        """Read lazyflow inputs before handing the numerical work to a worker thread."""
+        matrix = self.FeatureLabelMatrix[0].value
+        evaluate = self._evaluation_fct
+        method = self._wrapper_method
+
+        def select(before_evaluation=None):
+            def score(*args, **kwargs):
+                if before_evaluation is not None:
+                    before_evaluation()
+                return evaluate(*args, **kwargs)
+
+            selector = ilastik_feature_selection.wrapper_feature_selection.WrapperFeatureSelection(
+                matrix[:, 1:], matrix[:, 0].astype("int"), score, method
+            )
+            return selector.run(overshoot=3)[0]
+
+        return select
+
     def execute(self, slot, subindex, roi, result):
-
-        feature_label_matrix = self.FeatureLabelMatrix[0].value
-
-        labels = feature_label_matrix[:, 0]  # first row is labels
-        data = feature_label_matrix[:, 1:]  # the rest is data
-
-        feature_selector = ilastik_feature_selection.wrapper_feature_selection.WrapperFeatureSelection(
-            data, labels.astype("int"), self._evaluation_fct, self._wrapper_method
-        )
-
-        selected_features = feature_selector.run(overshoot=3)[0]
-
-        # selected_features_names = [self.FeatureImages[0].meta['channel_names'][i] for i in selected_features]
-
-        result = [selected_features]
-        return result
+        select = self.prepare_selection()
+        return [select()]
 
     def propagateDirty(self, slot, subindex, roi):
         self.SelectedFeatureIDs.setDirty()
