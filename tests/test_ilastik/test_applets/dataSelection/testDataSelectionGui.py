@@ -3,6 +3,7 @@
 import os
 from collections import namedtuple
 import platform
+from pathlib import Path, PureWindowsPath
 from typing import Tuple, List
 from unittest import mock
 
@@ -14,6 +15,7 @@ from qtpy.QtWidgets import QComboBox, QMessageBox
 
 from ilastik.applets.dataSelection.datasetDetailedInfoTableModel import DatasetColumn, DatasetDetailedInfoTableModel
 from ilastik.applets.dataSelection.datasetDetailedInfoTableView import DatasetDetailedInfoTableView
+from ilastik.applets.dataSelection.dataSelectionGui import DataSelectionGui
 from ilastik.applets.dataSelection.opDataSelection import FilesystemDatasetInfo, OpMultiLaneDataSelectionGroup
 from lazyflow.graph import Graph
 
@@ -229,3 +231,30 @@ def test_data_range_column_displays_plain_python_numbers(tmp_path):
 
     model = DatasetDetailedInfoTableModel(None, op, 0)
     assert model.data(model.index(0, DatasetColumn.Range)) == "(0, 1)"
+
+
+def test_reject_path_separator_before_opening_any_files():
+    gui = mock.Mock()
+    for path in (Path(f"sample{os.pathsep}1.tif"), Path(f"folder{os.pathsep}test") / "sample.tif"):
+        with mock.patch.object(QMessageBox, "warning") as warning:
+            DataSelectionGui.addFileNames(gui, [Path("valid.tif"), path], startingLaneNum=None, roleIndex=0)
+            warning.assert_called_once()
+            message = warning.call_args.args[2]
+            assert str(path) in message
+            assert os.pathsep in message
+            assert "Rename" in message
+        gui._get_dataset_full_path.assert_not_called()
+        gui.instantiate_dataset_info.assert_not_called()
+        gui.addLanes.assert_not_called()
+
+
+def test_windows_drive_letter_is_not_a_stack_separator():
+    gui = mock.Mock()
+    path = PureWindowsPath("C:/data folder/sample_01.v2.tif")
+    gui._get_dataset_full_path.return_value = path
+    with mock.patch.object(os, "pathsep", ";"), mock.patch.object(QMessageBox, "warning") as warning:
+        with mock.patch("ilastik.applets.dataSelection.dataSelectionGui.QApplication"):
+            DataSelectionGui.addFileNames(gui, [path], startingLaneNum=2, roleIndex=1)
+    warning.assert_not_called()
+    gui.instantiate_dataset_info.assert_called_once_with(url=str(path), role=1)
+    gui.addLanes.assert_called_once_with([gui.instantiate_dataset_info.return_value], roleIndex=1, startingLaneNum=2)
