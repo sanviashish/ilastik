@@ -18,6 +18,7 @@ from volumina.api import createDataSource
 
 from ilastik.applets.pixelClassification import opPixelClassification
 from ilastik.applets.featureSelection import FeatureSelectionConstraintError
+from ilastik.applets.pixelClassification.wrapperSelectionDialog import WrapperSelectionDialog
 from lazyflow import graph
 
 import time
@@ -916,7 +917,18 @@ class SuggestFeaturesDialog(QtWidgets.QDialog):
                     selected_feature_ids = self.opFilterFeatureSelection.SelectedFeatureIDs.value
             else:
                 self.opWrapperFeatureSelection.ComplexityPenalty.setValue(self._selection_params["c"])
-                selected_feature_ids = self.opWrapperFeatureSelection.SelectedFeatureIDs.value
+                select = self.opWrapperFeatureSelection.prepare_selection()
+                QApplication.changeOverrideCursor(QCursor(QtCore.Qt.ArrowCursor))
+                try:
+                    selected_feature_ids = WrapperSelectionDialog.run_selection(select, self)
+                except Exception as exc:
+                    logger.exception("Wrapper feature selection failed")
+                    QMessageBox.critical(self, "Feature selection failed", str(exc))
+                    return
+                finally:
+                    QApplication.changeOverrideCursor(QCursor(QtCore.Qt.WaitCursor))
+                if selected_feature_ids is None:
+                    return
 
             # create a new layer for display in the volumina viewer
             # make sure to save the feature matrix used to obtain it
