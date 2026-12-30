@@ -415,6 +415,18 @@ class DataSelectionGui(QWidget):
         if not paths:
             return
 
+        # Stack readers interpret the path separator as a boundary between files.
+        # Check the entire selection before opening datasets or changing lanes.
+        for path in paths:
+            if os.pathsep in str(path):
+                QMessageBox.warning(
+                    self,
+                    "Unsupported character in file path",
+                    f"ilastik uses '{os.pathsep}' to separate files in a stack. "
+                    f"Rename the file or folder containing '{os.pathsep}' and try again.\n\n{path}",
+                )
+                return
+
         infos = []
         for path in paths:
             try:
